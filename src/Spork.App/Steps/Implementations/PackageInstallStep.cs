@@ -64,35 +64,7 @@ namespace Spork.Steps.Implementations
         public override async Task PlayStepAsync(PackageInstallItemViewModel viewModel, Action<double> progressCallback, CancellationToken cancellationToken = default)
         {
             var tempFilePath = viewModel.DownloadedFilePath;
-            var extension = Path.GetExtension(tempFilePath);
-
-            ProcessStartInfo psi;
-
-            // MSI 파일인 경우 msiexec.exe를 통해 설치
-            if (string.Equals(extension, ".msi", StringComparison.OrdinalIgnoreCase))
-            {
-                var msiexecPath = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.System),
-                    "msiexec.exe");
-
-                // msiexec /i "패키지경로" [추가 인수]
-                var arguments = $"/i \"{tempFilePath}\"";
-                if (!string.IsNullOrWhiteSpace(viewModel.Arguments))
-                    arguments += $" {viewModel.Arguments}";
-
-                psi = new ProcessStartInfo(msiexecPath, arguments)
-                {
-                    UseShellExecute = false,
-                };
-            }
-            else
-            {
-                // EXE 파일 또는 기타 실행 파일은 직접 실행
-                psi = new ProcessStartInfo(tempFilePath, viewModel.Arguments)
-                {
-                    UseShellExecute = false,
-                };
-            }
+            var psi = CreateProcessStartInfo(tempFilePath, viewModel.Arguments);
 
             var cpSource = new TaskCompletionSource<int>();
             using (var process = new Process() { StartInfo = psi, })
@@ -128,7 +100,38 @@ namespace Spork.Steps.Implementations
         /// </summary>
         /// <param name="url">패키지 다운로드 URL</param>
         /// <returns>파일 확장자 (기본값: .exe)</returns>
-        private static string GetFileExtensionFromUrl(string url)
+        internal static ProcessStartInfo CreateProcessStartInfo(string filePath, string arguments)
+        {
+            var extension = Path.GetExtension(filePath);
+
+            if (string.Equals(extension, ".msi", StringComparison.OrdinalIgnoreCase))
+            {
+                var msiexecPath = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.System),
+                    "msiexec.exe");
+                var msiArguments = $"/i \"{filePath}\"";
+                if (!string.IsNullOrWhiteSpace(arguments))
+                    msiArguments += $" {arguments}";
+
+                return new ProcessStartInfo(msiexecPath, msiArguments) { UseShellExecute = false };
+            }
+
+            if (string.Equals(extension, ".vbs", StringComparison.OrdinalIgnoreCase))
+            {
+                var wscriptPath = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.System),
+                    "wscript.exe");
+                var scriptArguments = $"\"{filePath}\"";
+                if (!string.IsNullOrWhiteSpace(arguments))
+                    scriptArguments += $" {arguments}";
+
+                return new ProcessStartInfo(wscriptPath, scriptArguments) { UseShellExecute = false };
+            }
+
+            return new ProcessStartInfo(filePath, arguments) { UseShellExecute = false };
+        }
+
+        internal static string GetFileExtensionFromUrl(string url)
         {
             if (string.IsNullOrWhiteSpace(url))
                 return ".exe";
@@ -147,7 +150,8 @@ namespace Spork.Steps.Implementations
 
                 // 지원하는 확장자인 경우 해당 확장자 반환
                 if (string.Equals(extension, ".msi", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(extension, ".exe", StringComparison.OrdinalIgnoreCase))
+                    string.Equals(extension, ".exe", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(extension, ".vbs", StringComparison.OrdinalIgnoreCase))
                 {
                     return extension.ToLowerInvariant();
                 }
